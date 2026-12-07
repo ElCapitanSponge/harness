@@ -66,6 +66,20 @@ const MIGRATIONS: string[] = [
    UPDATE conversations SET read_events = (SELECT COUNT(*) FROM events WHERE events.conversation_id = conversations.id);`,
   // Conversations put away in the Archive section of the sidebar.
   `ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;`,
+  // The error log: what went wrong, where, and in which conversation, kept after the conversation is deleted.
+  `CREATE TABLE errors (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     time INTEGER NOT NULL,
+     source TEXT NOT NULL,
+     conversation_id TEXT,
+     device TEXT,
+     model TEXT,
+     tool TEXT,
+     message TEXT NOT NULL,
+     detail TEXT
+   ) STRICT;
+   CREATE INDEX errors_time ON errors (time);
+   CREATE INDEX errors_conversation ON errors (conversation_id, id);`,
 ];
 
 // Opens (creating if need be) the gateway's database on its data volume, in write-ahead mode so reads never wait for a write,

@@ -142,6 +142,10 @@ _Avoid_: status, phase
 The record of every model call the gateway makes: the conversation, device and model, the tokens in and out, the time taken and the model's context window. It feeds the context meter and the usage page.
 _Avoid_: log, metrics
 
+**Error log**:
+The record of what went wrong, kept in the gateway's database: where it came from (conversation, routing, device or gateway), the conversation, device, model and tool, a message with keys and tokens removed, and some detail. It keeps 30 days or the newest 5,000, and is read on the Errors page. It is not the ledger (which counts model calls) and not `FAILED_CALLS.md` (which lists tool calls an agent could not make while working on this repo).
+_Avoid_: crash log, exceptions
+
 **Switching**:
 Choosing a different model for the next message of a conversation, on any device or Claude. The history goes with it, and each reply is labelled with the model and device that wrote it.
 _Avoid_: handoff, failover

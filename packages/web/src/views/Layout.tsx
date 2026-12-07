@@ -1,5 +1,5 @@
 import { useSelector } from "@tanstack/react-store";
-import { BarChart3, Menu as MenuIcon, Monitor, Moon, PanelLeftClose, FileUp, ShieldCheck, Sparkles, Sun, SunMoon, LogOut } from "lucide-react";
+import { BarChart3, Menu as MenuIcon, Monitor, Moon, PanelLeftClose, FileUp, ShieldCheck, Sparkles, Sun, SunMoon, TriangleAlert, LogOut } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { ClaudeMeter } from "@/components/ClaudeMeter";
@@ -138,6 +138,15 @@ const Sidebar = ({ onNavigate }: { onNavigate: () => void }) => {
           }}
         >
           <BarChart3 className="size-4" /> Usage
+        </NavLink>
+        <NavLink
+          to="/manage/errors"
+          onClick={onNavigate}
+          className={({ isActive }) => {
+            return cn("flex items-center gap-2 rounded-md px-2 py-1.5 pointer-coarse:min-h-11 hover:bg-muted", isActive && "bg-accent font-semibold text-accent-foreground");
+          }}
+        >
+          <TriangleAlert className="size-4" /> Errors
         </NavLink>
         <div className="flex items-center justify-between px-1">
           <div className="flex" role="group" aria-label="Theme">

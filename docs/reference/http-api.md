@@ -82,6 +82,12 @@ With `HARNESS_API_KEY` set, every route except the web page itself needs `Author
 | `GET /usage?days=N&offset=M` | Tokens used per day and per model; `offset` is the caller's minutes ahead of UTC, so days are the caller's local days. |
 | `GET /claude/usage` | Claude's plan windows and whether it can be used now. |
 
+## Errors
+
+| Route | What it does |
+| --- | --- |
+| `GET /errors` | The error log, newest first, as `{ errors, next? }`. Narrow it with `conversation`, `device`, `source` (`session`, `routing`, `device` or `gateway`), and `since` and `until` (milliseconds since the epoch). Page with `limit` (default 50, at most 200) and `before`, set to the `next` of the page before. `400` for an unknown source or a value that is not a number. See [The error log](../guides/error-log.md). |
+
 ## Web page
 
 `GET /` and the web interface's own addresses (`/c/:id`, `/manage/:section`, `/import`) serve the page, and `/assets/:name` its files.

@@ -1,7 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { InstructionName, PermissionMode } from "@harness/core";
 import { api } from "./api";
-import type { Catalogue, ClaudeStatus, ConversationUsage, InstructionEntry, InstructionFile, NodeRecord, BackgroundTask, LibrarySkill, PermissionRule, SessionInfo, SettingsReport, SkillsFolder, UsageSummary } from "./types";
+import { ERROR_RANGES, type ErrorRange } from "./errorlog";
+import type { Catalogue, ClaudeStatus, ConversationUsage, ErrorPage, ErrorSource, InstructionEntry, InstructionFile, NodeRecord, BackgroundTask, LibrarySkill, PermissionRule, SessionInfo, SettingsReport, SkillsFolder, UsageSummary } from "./types";
 
 // Every model on every device, and whether Claude is reachable. Refreshed so a device that connects shows up.
 export const useCatalogue = () => {
@@ -244,6 +245,47 @@ export const useUsage = (days: number) => {
     queryKey: ["usage", "summary", days, offset],
     queryFn: () => {
       return api<UsageSummary>(`/usage?days=${String(days)}&offset=${String(offset)}`);
+    },
+    refetchInterval: 30_000,
+  });
+};
+
+export interface ErrorFilters {
+  source?: ErrorSource;
+  device?: string;
+  conversation?: string;
+  range: ErrorRange;
+}
+
+// The error log, newest first, a page at a time; `fetchNextPage` gets the older ones. All the pages loaded are refreshed together.
+export const useErrors = (filters: ErrorFilters) => {
+  return useInfiniteQuery({
+    queryKey: ["errors", filters],
+    initialPageParam: undefined as number | undefined,
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams();
+      if (filters.source) {
+        query.set("source", filters.source);
+      }
+      if (filters.device) {
+        query.set("device", filters.device);
+      }
+      if (filters.conversation) {
+        query.set("conversation", filters.conversation);
+      }
+      const ms = ERROR_RANGES.find((r) => {
+        return r.value === filters.range;
+      })?.ms ?? 0;
+      if (ms > 0) {
+        query.set("since", String(Date.now() - ms));
+      }
+      if (pageParam !== undefined) {
+        query.set("before", String(pageParam));
+      }
+      return api<ErrorPage>(`/errors?${query.toString()}`);
+    },
+    getNextPageParam: (last) => {
+      return last.next;
     },
     refetchInterval: 30_000,
   });

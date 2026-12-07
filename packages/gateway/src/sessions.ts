@@ -8,6 +8,7 @@ import { isClaudeModel } from "./router.js";
 import { chooseModel, type AutoChoice, type AutoPrefs } from "./auto.js";
 import { ClaudeState, askClaude } from "./claude.js";
 import { SUMMARY_PROMPT, compacted, historyTokens, planCompaction, transcriptOf } from "./compaction.js";
+import type { ErrorLog, ErrorSource } from "./errors.js";
 import { estimateTokens, type UsageLedger } from "./ledger.js";
 import { resolveRoute } from "./routing.js";
 import { limitTurns, type Turn } from "./transcripts.js";
@@ -272,6 +273,8 @@ interface SessionDeps {
   contextLength?(model: string): number | undefined;
   // Every model call is recorded here, for the usage page and the context meter.
   ledger?: UsageLedger;
+  // Every error a turn ends with is kept here too, for the error log.
+  errors?: ErrorLog;
   // What Auto mode needs to choose: the devices, Claude's state, and the owner's preferences.
   pool?(): { nodes: NodeRecord[]; claude: { available: boolean; device?: string; limitedUntil?: number }; prefs: AutoPrefs };
   // Compact when the context is this fraction full (0.8 is 80 percent). Zero or absent turns automatic compaction off.
@@ -425,6 +428,25 @@ export class Session {
     return () => {
       return this.listeners.delete(listener);
     };
+  }
+
+  // Ends a step with an error: the person sees it in the conversation, and it goes in the error log with where it happened. `source` is
+  // "routing" for the set-up before the model is called (starting a skill, choosing a model, reading the project) and "session" otherwise.
+  private fail(source: ErrorSource, step: string, err: unknown): void {
+    const message = err instanceof Error ? err.message : String(err);
+    this.emit({ type: "error", message });
+    try {
+      this.deps.errors?.record({
+        source,
+        conversationId: this.id,
+        device: this.lastRoute?.device ?? this.device,
+        model: this.lastRoute?.model ?? this.active,
+        message,
+        detail: { step, ...(err instanceof Error && err.stack ? { stack: err.stack } : {}) },
+      });
+    } catch {
+      // The log is for finding faults; a fault in it must not end the turn.
+    }
   }
 
   // Stores an event and tells whoever is watching. The gateway stamps the time (`at`) so every client, and a reload, shows the same one;
@@ -673,7 +695,7 @@ export class Session {
     try {
       this.takeAndSend(next);
     } catch (err) {
-      this.emit({ type: "error", message: err instanceof Error ? err.message : String(err) });
+      this.fail("session", "start the next queued message", err);
       this.held = true;
       this.announceQueue();
     }
@@ -1094,7 +1116,7 @@ export class Session {
       this.attachImages();
     } catch (err) {
       this.history.pop();
-      this.emit({ type: "error", message: err instanceof Error ? err.message : String(err) });
+      this.fail("routing", "prepare the turn", err);
       this.abort = undefined;
       this.updated = Date.now();
       this.deps.persist?.(this);
@@ -1217,7 +1239,11 @@ export class Session {
     } catch (err) {
       // Drop a half-finished turn so the next one does not send tool calls that never got results.
       this.history.length = mark;
-      this.emit(abort.signal.aborted ? { type: "cancelled" } : { type: "error", message: (err as Error).message });
+      if (abort.signal.aborted) {
+        this.emit({ type: "cancelled" });
+      } else {
+        this.fail("session", "run the turn", err);
+      }
     } finally {
       this.abort = undefined;
       this.updated = Date.now();
@@ -1298,7 +1324,7 @@ export class Sessions {
   private deps: SessionDeps;
 
   constructor(
-    private opts: { registry: Registry; relay: Pick<Relay, "callTool">; complete: Complete; store?: SessionStore; stored?: StoredSession[]; ledger?: UsageLedger; compactAt?: number; claude?: ClaudeState; autoPrefs?: AutoPrefs; rules?: SessionDeps["rules"]; allowBypass?: boolean; projectContext?: SessionDeps["projectContext"]; startSkill?: SessionDeps["startSkill"]; library?: SessionDeps["library"] },
+    private opts: { registry: Registry; relay: Pick<Relay, "callTool">; complete: Complete; store?: SessionStore; stored?: StoredSession[]; ledger?: UsageLedger; errors?: ErrorLog; compactAt?: number; claude?: ClaudeState; autoPrefs?: AutoPrefs; rules?: SessionDeps["rules"]; allowBypass?: boolean; projectContext?: SessionDeps["projectContext"]; startSkill?: SessionDeps["startSkill"]; library?: SessionDeps["library"] },
   ) {
     this.deps = {
       relay: opts.relay,
@@ -1312,6 +1338,7 @@ export class Sessions {
       allowBypass: opts.allowBypass,
       complete: opts.complete,
       ledger: opts.ledger,
+      errors: opts.errors,
       compactAt: opts.compactAt,
       pool: () => {
         const nodes = opts.registry.live();

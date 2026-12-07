@@ -18,6 +18,7 @@ The gateway serves the page at its own address. With a key set, the first screen
 | `/manage/devices` | Devices and their settings. See [Devices and their settings](../guides/devices.md). |
 | `/manage/skills` | Skills found on each device. See [Skills](../guides/skills.md). |
 | `/manage/usage` | Tokens used per day and per model. See [Usage](../guides/usage.md). |
+| `/manage/errors` | What went wrong in conversations and requests. See [The error log](../guides/error-log.md). |
 | `/manage/permissions` | The tools remembered as always allowed in a project, removable. See [Coding sessions](../guides/coding-sessions.md#permissions-modes-and-approvals). |
 | `/import` | Bring in a conversation. See [Importing and exporting](../guides/importing.md). |
 
