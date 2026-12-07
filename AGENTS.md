@@ -25,6 +25,16 @@ Several agents may be working at once. Before you start an issue, claim it so no
 
 Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+## Failed tool calls
+
+Every agent, whether Claude Code or a local model, logs each failed tool call to `FAILED_CALLS.md` at the repo root. The log shows which capabilities the harness lacks, so we can add them later.
+
+- When a tool call fails (an error result, a refused command, an argument the tool will not take), append one row to the table in `FAILED_CALLS.md` before you move on. The columns and the `Kind` values are explained in that file.
+- Log it even if you work around it or a retry succeeds. Mark your own slips as `mistake`, and mark things the harness cannot do as `gap`.
+- Never put secrets or `.env` contents in a row.
+- Append only. Do not rewrite or remove existing rows.
+- Commit the log with the rest of your work. Do not start a separate change just for it.
+
 ## Keeping context
 
 Project memory lives in git, not in chat:
