@@ -8,6 +8,7 @@ import { ApiError, setKey } from "@/lib/api";
 import { startTheme } from "@/lib/theme";
 import { ConversationView } from "@/views/ConversationView";
 import { DevicesView } from "@/views/DevicesView";
+import { ErrorsView } from "@/views/ErrorsView";
 import { Layout } from "@/views/Layout";
 import { NewConversation } from "@/views/NewConversation";
 import { ImportView } from "@/views/ImportView";
@@ -44,6 +45,7 @@ const router = createBrowserRouter([
       { path: "manage/devices", element: <DevicesView /> },
       { path: "manage/skills", element: <SkillsView /> },
       { path: "manage/permissions", element: <PermissionsView /> },
+      { path: "manage/errors", element: <ErrorsView /> },
       { path: "import", element: <ImportView /> },
       // The chart library is only fetched when the page is opened.
       { path: "manage/usage", lazy: async () => {

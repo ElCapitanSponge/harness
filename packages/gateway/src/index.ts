@@ -15,6 +15,7 @@ import { ClaudeState } from "./claude.js";
 import { Sessions, createCompleter } from "./sessions.js";
 import { importLegacySessions } from "./legacy.js";
 import { createLibrary } from "./library.js";
+import { sqliteErrors } from "./errors.js";
 import { sqliteLedger } from "./ledger.js";
 import { openDatabase, sqliteGroups, sqliteRules, sqliteStore } from "./sqlite.js";
 import { attachTunnel } from "./tunnel.js";
@@ -31,6 +32,8 @@ const dataDir = process.env.HARNESS_DATA_DIR ?? path.join(os.homedir(), ".harnes
 const db = openDatabase(path.join(dataDir, "harness.db"));
 const store = sqliteStore(db);
 const ledger = sqliteLedger(db);
+// What went wrong, in conversations and requests. The gateway's own key is never stored, wherever it turns up in an error.
+const errors = sqliteErrors(db, { secrets: apiKey ? [apiKey] : [] });
 const rules = sqliteRules(db);
 const groups = sqliteGroups(db);
 const claude = new ClaudeState();
@@ -52,6 +55,7 @@ const loader = new ModelLoader({
 const compactPercent = Number(process.env.HARNESS_COMPACT_AT ?? "80");
 const sessions = new Sessions({
   ledger,
+  errors,
   compactAt: Number.isFinite(compactPercent) && compactPercent > 0 && compactPercent < 100 ? compactPercent / 100 : 0,
   registry,
   relay,
@@ -93,6 +97,7 @@ const app = createApp({
   groups,
   trustProxy: process.env.HARNESS_TRUST_PROXY === "1",
   ledger,
+  errors,
   claude,
   loader,
   apiKey,

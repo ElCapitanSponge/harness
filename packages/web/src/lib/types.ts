@@ -1,7 +1,7 @@
 import type { InstructionName } from "@harness/core";
 
 // The shapes the gateway returns, for the parts of its API the page uses.
-export type { ClaudeStatus, ClaudeWindow, ConversationUsage, ModelUsage, NodeRecord, SessionEvent, SessionInfo, SettingKey, SettingsReport, UsageSummary } from "@harness/core";
+export type { ClaudeStatus, ClaudeWindow, ConversationUsage, ErrorPage, ErrorRecord, ErrorSource, ModelUsage, NodeRecord, SessionEvent, SessionInfo, SettingKey, SettingsReport, UsageSummary } from "@harness/core";
 
 // What a device found in one of its project folders: skills (as listed for the model and for the person), the ones it skipped with
 // the reason, and the instruction files it read.

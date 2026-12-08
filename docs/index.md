@@ -35,6 +35,7 @@ Use:
 - [Skills and instruction files](guides/skills.md)
 - [Importing and exporting conversations](guides/importing.md)
 - [Usage, context and compaction](guides/usage.md)
+- [The error log](guides/error-log.md)
 - [Progress while a request is in flight](guides/progress.md)
 
 ## Reference

@@ -8,6 +8,7 @@ import type { Relay } from "./relay.js";
 import type { ModelLoader } from "./loader.js";
 import { CLAUDE_MODEL_IDS, catalogue, isClaudeModel } from "./router.js";
 import { RouteError, resolveRoute } from "./routing.js";
+import { ERROR_SOURCES, type ErrorLog, type ErrorQuery } from "./errors.js";
 import type { UsageLedger } from "./ledger.js";
 import { ClaudeState, ClaudeUnavailableError, askClaude } from "./claude.js";
 import type { PermissionRule } from "./sqlite.js";
@@ -35,6 +36,8 @@ export interface AppDeps {
   interfaces?: () => Interface[];
   // Every model call, for the usage routes. Without it the routes report nothing.
   ledger?: UsageLedger;
+  // Errors from conversations and failed requests, for the error log. Without it nothing is kept and the route lists nothing.
+  errors?: ErrorLog;
   // What is known of the Claude plan: its windows, and whether Claude is limited right now.
   claude?: ClaudeState;
   loader: Pick<ModelLoader, "ensure">;
@@ -42,11 +45,23 @@ export interface AppDeps {
   mountWeb?: (app: Hono) => void;
 }
 
+// The message in the `{ error: { message } }` body the routes answer failures with.
+const messageOf = (body: unknown): string | undefined => {
+  if (typeof body !== "object" || body === null || !("error" in body)) {
+    return undefined;
+  }
+  const inner = body.error;
+  if (typeof inner === "object" && inner !== null && "message" in inner && typeof inner.message === "string") {
+    return inner.message;
+  }
+  return undefined;
+};
+
 export const createApp = ({ registry, apiKey, relay, sessions, library, rules, groups, trustProxy = false, interfaces = (): Interface[] => {
   return Object.values(os.networkInterfaces()).flatMap((list) => {
     return list ?? [];
   });
-}, ledger, claude = new ClaudeState(), loader, mountWeb }: AppDeps): Hono => {
+}, ledger, errors, claude = new ClaudeState(), loader, mountWeb }: AppDeps): Hono => {
   const app = new Hono();
 
   // The page holds no secrets and must load before a key can be typed, so it is registered ahead of the auth middleware.
@@ -65,6 +80,34 @@ export const createApp = ({ registry, apiKey, relay, sessions, library, rules, g
 
   if (apiKey) {
     app.use("*", bearerAuth(apiKey));
+  }
+
+  // A request that ends in a server error (one that was thrown, or a 5xx a route chose, such as a device that failed) goes in the error log.
+  // Client mistakes (4xx) do not, so a wrong key cannot fill it.
+  if (errors) {
+    app.use("*", async (c, next) => {
+      await next();
+      if (c.res.status < 500) {
+        return;
+      }
+      let message = c.error?.message;
+      if (message === undefined && c.res.headers.get("content-type")?.includes("application/json")) {
+        message = messageOf(await c.res.clone().json().catch(() => {
+          return undefined;
+        }));
+      }
+      const device = /^\/devices\/([^/]+)\//.exec(c.req.path)?.[1];
+      try {
+        errors.record({
+          source: device === undefined ? "gateway" : "device",
+          ...(device === undefined ? {} : { device }),
+          message: `${c.req.method} ${c.req.path} answered ${c.res.status}: ${message ?? "no reason given"}`,
+          detail: { method: c.req.method, path: c.req.path, status: c.res.status, ...(c.error?.stack ? { stack: c.error.stack } : {}) },
+        });
+      } catch {
+        // The log is for finding faults; a fault in it must not change the answer.
+      }
+    });
   }
 
   app.get("/nodes", (c) => {
@@ -166,6 +209,35 @@ export const createApp = ({ registry, apiKey, relay, sessions, library, rules, g
     const days = Math.min(Math.max(Math.trunc(Number(c.req.query("days") ?? "7")) || 7, 1), 366);
     const offset = Math.trunc(Number(c.req.query("offset") ?? "0")) || 0;
     return c.json(ledger?.summary(days, Date.now(), offset) ?? { days, since: 0, calls: 0, promptTokens: 0, completionTokens: 0, byModel: [], byDevice: [], byDay: [] });
+  });
+
+  // The error log, newest first. Filter by `conversation`, `device`, `source`, and `since` and `until` (milliseconds); page with `limit`
+  // and `before` (the `next` of the page before).
+  app.get("/errors", (c) => {
+    const query: ErrorQuery = {};
+    const source = c.req.query("source");
+    if (source !== undefined) {
+      const found = ERROR_SOURCES.find((s) => {
+        return s === source;
+      });
+      if (found === undefined) {
+        return c.json({ error: { message: `source must be one of ${ERROR_SOURCES.join(", ")}` } }, 400);
+      }
+      query.source = found;
+    }
+    for (const name of ["since", "until", "limit", "before"] as const) {
+      const raw = c.req.query(name);
+      if (raw !== undefined) {
+        const value = Number(raw);
+        if (raw === "" || !Number.isFinite(value)) {
+          return c.json({ error: { message: `${name} must be a number` } }, 400);
+        }
+        query[name] = value;
+      }
+    }
+    query.conversation = c.req.query("conversation");
+    query.device = c.req.query("device");
+    return c.json(errors?.list(query) ?? { errors: [] });
   });
 
   app.get("/sessions/:id/usage", (c) => {

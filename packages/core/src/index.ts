@@ -437,6 +437,30 @@ export interface ConversationUsage {
   byModel: ModelUsage[];
 }
 
+// Where an error in the error log came from: a conversation's turn, the set-up before the model is called, a device, or a request to the
+// gateway itself.
+export const ERROR_SOURCES = ["session", "routing", "device", "gateway"] as const;
+export type ErrorSource = (typeof ERROR_SOURCES)[number];
+
+// One entry in the error log. The message and detail have had keys and tokens removed and are cut to a fixed length.
+export interface ErrorRecord {
+  id: number;
+  time: number;
+  source: ErrorSource;
+  conversationId?: string;
+  device?: string;
+  model?: string;
+  tool?: string;
+  message: string;
+  detail?: Record<string, unknown>;
+}
+
+// A page of the error log, newest first. `next` is passed as `before` to get the older page; it is absent on the last page.
+export interface ErrorPage {
+  errors: ErrorRecord[];
+  next?: number;
+}
+
 export interface SessionInfo {
   id: string;
   model: string;
