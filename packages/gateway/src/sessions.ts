@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { effortFor, noImagesReason, type ApprovalPreview, type PermissionMode, sseData, supportsImages, type ImageAttachment, textOf, type ChatMessage, type Effort, type NodeRecord, type PlanStep, type LiveSessionEvent, type QueuedInfo, type SessionEvent, type SessionInfo, type Tool, type ToolCall } from "@harness/core";
-import { MAX_SUBAGENTS, MAX_SUBAGENT_DEPTH, agentTool, askTool, contextPrompt, fileChange, planTool, planToolForPlanMode, readQuestion, readPlan, readPlanDocument, readSubagentTask, runTurn, systemPrompt, type ProjectContext, type SkillSummary, tools as allTools, type StreamHooks, type ToolSpec } from "@harness/tools";
+import { effortFor, noImagesReason, type ApprovalPreview, type PermissionMode, sseData, supportsImages, type ImageAttachment, textOf, type ChatMessage, type Effort, type GitInfo, type NodeRecord, type PlanStep, type LiveSessionEvent, type QueuedInfo, type SessionEvent, type SessionInfo, type Tool, type ToolCall } from "@harness/core";
+import { MAX_SUBAGENTS, MAX_SUBAGENT_DEPTH, agentTool, askTool, contextPrompt, fileChange, gitPrompt, planTool, planToolForPlanMode, readQuestion, readPlan, readPlanDocument, readSubagentTask, runTurn, systemPrompt, type ProjectContext, type SkillSummary, tools as allTools, type StreamHooks, type ToolSpec } from "@harness/tools";
 import type { Registry } from "./registry.js";
 import type { Relay } from "./relay.js";
 import type { ModelLoader } from "./loader.js";
@@ -247,6 +247,9 @@ interface SessionDeps {
   relay: Pick<Relay, "callTool">;
   // What the device says about the project's instructions and skills; without it the session tells the model nothing of them.
   projectContext?(device: string, root: string, session: string): Promise<ProjectContext | undefined>;
+  // What the device says of the git repository the folder is in (branch, worktrees), told to the model at the start of each turn. An older
+  // device, or a folder with no repository, adds nothing.
+  gitContext?(device: string, root: string, session: string): Promise<GitInfo | undefined>;
   // The gateway's own skills, available in every conversation, including chats.
   library?: {
     list(): Promise<SkillSummary[]>;
@@ -1000,6 +1003,15 @@ export class Session {
       }
     }
     const fromDevice = context !== undefined && Array.isArray(context.skills) && Array.isArray(context.instructions) ? context : undefined;
+    let git: GitInfo | undefined;
+    if (this.kind === "code" && this.deps.gitContext) {
+      try {
+        git = await this.deps.gitContext(this.device, this.root, this.id);
+      } catch {
+        git = undefined;
+      }
+    }
+    const gitText = git?.repo === true && Array.isArray(git.worktrees) ? gitPrompt(git) : "";
     const library = this.deps.library
       ? await this.deps.library.list().catch((): SkillSummary[] => {
           return [];
@@ -1013,9 +1025,11 @@ export class Session {
     });
     const skills = [...(fromDevice?.skills ?? []), ...extra];
     const first = this.history[0];
-    if ((fromDevice || extra.length > 0) && first?.role === "system" && typeof first.content === "string") {
+    if ((fromDevice || extra.length > 0 || gitText !== "") && first?.role === "system" && typeof first.content === "string") {
       const base = first.content.split(CONTEXT_MARK)[0] ?? first.content;
-      const text = contextPrompt({ instructions: fromDevice?.instructions ?? [], skills, skipped: [] });
+      const text = [contextPrompt({ instructions: fromDevice?.instructions ?? [], skills, skipped: [] }), gitText].filter((part) => {
+        return part !== "";
+      }).join("\n\n");
       first.content = text === "" ? base : `${base}${CONTEXT_MARK}${text}`;
     }
     const usable = skills.some((s) => {
@@ -1110,7 +1124,7 @@ export class Session {
         await this.runStartedSkill();
       }
       this.decide();
-      if (this.deps.projectContext ?? this.deps.library) {
+      if (this.deps.projectContext ?? this.deps.library ?? this.deps.gitContext) {
         specs = await this.learn(specs);
       }
       this.attachImages();
@@ -1324,11 +1338,12 @@ export class Sessions {
   private deps: SessionDeps;
 
   constructor(
-    private opts: { registry: Registry; relay: Pick<Relay, "callTool">; complete: Complete; store?: SessionStore; stored?: StoredSession[]; ledger?: UsageLedger; errors?: ErrorLog; compactAt?: number; claude?: ClaudeState; autoPrefs?: AutoPrefs; rules?: SessionDeps["rules"]; allowBypass?: boolean; projectContext?: SessionDeps["projectContext"]; startSkill?: SessionDeps["startSkill"]; library?: SessionDeps["library"] },
+    private opts: { registry: Registry; relay: Pick<Relay, "callTool">; complete: Complete; store?: SessionStore; stored?: StoredSession[]; ledger?: UsageLedger; errors?: ErrorLog; compactAt?: number; claude?: ClaudeState; autoPrefs?: AutoPrefs; rules?: SessionDeps["rules"]; allowBypass?: boolean; projectContext?: SessionDeps["projectContext"]; gitContext?: SessionDeps["gitContext"]; startSkill?: SessionDeps["startSkill"]; library?: SessionDeps["library"] },
   ) {
     this.deps = {
       relay: opts.relay,
       projectContext: opts.projectContext,
+      gitContext: opts.gitContext,
       spawn: (parent, input) => {
         return this.spawnChild(parent, input);
       },

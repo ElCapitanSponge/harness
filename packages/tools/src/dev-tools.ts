@@ -177,8 +177,12 @@ const ghTool = (mode: "read" | "write"): ToolSpec => {
 
 // ---- git -----------------------------------------------------------------------------------------------------------------------
 
-const GIT_READ = new Set(["status", "log", "diff", "show", "blame", "ls-files", "ls-tree", "rev-parse", "describe", "shortlog", "grep", "cat-file", "branch", "remote", "tag", "stash"]);
-const GIT_WRITE = new Set(["add", "commit", "checkout", "switch", "restore", "branch", "tag", "stash", "merge", "push", "pull", "fetch", "cherry-pick", "revert", "mv", "rm", "reset", "rebase"]);
+const GIT_READ = new Set(["status", "log", "diff", "show", "blame", "ls-files", "ls-tree", "rev-parse", "describe", "shortlog", "grep", "cat-file", "branch", "remote", "tag", "stash", "worktree"]);
+const GIT_WRITE = new Set(["add", "commit", "checkout", "switch", "restore", "branch", "tag", "stash", "merge", "push", "pull", "fetch", "cherry-pick", "revert", "mv", "rm", "reset", "rebase", "worktree"]);
+
+// `worktree` lists in git_read, and adds or removes in git_write. Removing never forces, which would throw away uncommitted work.
+const WORKTREE_READ = { actions: ["list"], flags: ["--porcelain", "-v", "--verbose", "-z"] };
+const WORKTREE_WRITE = { actions: ["add", "remove"], refused: ["-f", "--force"] };
 
 // What changes where git works, runs another program, or writes outside the working tree.
 const GIT_REFUSED_FLAGS = ["-c", "-C", "--config-env", "--git-dir", "--work-tree", "--exec-path", "--output", "-o", "--ext-diff", "--upload-pack", "--receive-pack", "--exec", "--open-files-in-pager", "--no-verify", "--hard", "--interactive", "-i"];
@@ -202,9 +206,31 @@ export const checkGit = (mode: "read" | "write", args: string[]): void => {
     const hint = (mode === "read" ? GIT_WRITE : GIT_READ).has(sub) ? ` That is a ${mode === "read" ? "changing" : "reading"} command: use ${mode === "read" ? "git_write" : "git_read"}.` : "";
     throw new Error(`"git ${sub}" is not allowed in ${mode === "read" ? "git_read" : "git_write"}.${hint} Allowed: ${[...allowed].join(", ")}`);
   }
-  const bad = hasFlag(args.slice(1), GIT_REFUSED_FLAGS);
+  // -c is git's option to set a configuration value, which is refused; after `switch` it means create a branch, which is allowed.
+  const refusedFlags = sub === "switch"
+    ? GIT_REFUSED_FLAGS.filter((f) => {
+        return f !== "-c";
+      })
+    : GIT_REFUSED_FLAGS;
+  const bad = hasFlag(args.slice(1), refusedFlags);
   if (bad) {
     throw new Error(`git ${bad} is not allowed (it changes where git works, runs another program, skips checks or discards work)`);
+  }
+  if (sub === "worktree") {
+    const action = args[1] ?? "";
+    const actions = mode === "read" ? WORKTREE_READ.actions : WORKTREE_WRITE.actions;
+    if (!actions.includes(action)) {
+      throw new Error(`"git worktree ${action}" is not allowed in ${mode === "read" ? "git_read" : "git_write"}. Allowed: ${actions.join(", ")}${mode === "read" ? " (to add or remove one, use git_write)" : " (to list them, use git_read)"}`);
+    }
+    const rest = args.slice(2);
+    const other = mode === "read"
+      ? rest.find((a) => {
+          return a.startsWith("-") && !WORKTREE_READ.flags.includes(a);
+        })
+      : hasFlag(rest, WORKTREE_WRITE.refused);
+    if (other) {
+      throw new Error(mode === "read" ? `git worktree list in git_read does not take ${other}` : `git worktree ${action} ${other} is not allowed: it could throw away uncommitted work`);
+    }
   }
   if (mode === "write" && sub === "push") {
     const force = hasFlag(args.slice(1), GIT_PUSH_REFUSED) ?? args.slice(1).find((a) => {
@@ -249,7 +275,14 @@ const gitTool = (mode: "read" | "write"): ToolSpec => {
         description: mode === "read"
           ? `Run a read-only git command in the project folder, for example ["status"], ["log","--oneline","-20"] or ["diff","HEAD~1"]. Allowed: ${[...GIT_READ].join(", ")}.`
           : `Run a git command that changes the repository (asks the user first), for example ["add","src/a.ts"] or ["commit","-m","message"]. Allowed: ${[...GIT_WRITE].join(", ")}. Forced pushes, --no-verify and --hard are refused.`,
-        parameters: { type: "object", properties: { args: { type: "array", items: { type: "string" }, description: "The arguments after git, one per item" } }, required: ["args"] },
+        parameters: {
+          type: "object",
+          properties: {
+            args: { type: "array", items: { type: "string" }, description: "The arguments after git, one per item" },
+            path: { type: "string", description: "A folder to run git in: the project folder (the default) or another worktree of the same repository" },
+          },
+          required: ["args"],
+        },
       },
     },
     needsApproval: mode === "write",
@@ -261,12 +294,13 @@ const gitTool = (mode: "read" | "write"): ToolSpec => {
         ? a.args.map((x) => {
             return show(x);
           }).join(" ")
-        : ""}`;
+        : ""}${typeof a.path === "string" ? ` (in ${a.path})` : ""}`;
     },
     async run(a, ctx) {
       const args = argList(a.args);
       checkGit(mode, args);
-      return outcome("git", await runProgram("git", ["--no-pager", ...args], { cwd: ctx.cwd }));
+      const cwd = typeof a.path === "string" ? await resolveInside(ctx.cwd, a.path, ctx.moreRoots) : ctx.cwd;
+      return outcome("git", await runProgram("git", ["--no-pager", ...args], { cwd }));
     },
   };
 };

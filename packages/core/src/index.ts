@@ -461,6 +461,20 @@ export interface ErrorPage {
   next?: number;
 }
 
+// What a device knows of the git repository a project folder is in, as the gateway shows and tells the model. `worktrees` holds only
+// worktrees that point back at this repository; the device checks that, and the current one is marked.
+export interface GitInfo {
+  repo: boolean;
+  // The absolute path of the project folder on the device, which the gateway only knows by name.
+  folder?: string;
+  root?: string;
+  branch?: string;
+  detached?: boolean;
+  head?: string;
+  dirty?: boolean;
+  worktrees: { path: string; branch?: string; current: boolean }[];
+}
+
 export interface SessionInfo {
   id: string;
   model: string;

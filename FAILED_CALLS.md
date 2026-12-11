@@ -12,6 +12,10 @@ Append one row per failure, newest last. Do not edit or delete old rows. If the 
 | 2026-12-07 | claude (Sonnet 5.5) | gh_write | `pr merge 202 --squash --auto` | Auto merge is not allowed for this repository | denied | |
 | 2026-12-07 | claude (Sonnet 5.5) | gh_read | `repo view --json autoMergeAllowed` | Unknown JSON field: "autoMergeAllowed" | mistake | |
 | 2026-12-07 | claude (Sonnet 5.5) | git_write | `switch -c docs/failed-calls-log origin/main` | git -c is not allowed (it changes where git works, runs another program, skips checks or discards work) | gap | |
+| 2026-12-07 | claude (Sonnet 5.5) | grep | called with no pattern (arguments left outside `arguments`), twice | invalid regular expression: "pattern" must be a string | mistake | |
+| 2026-12-10 | claude (Sonnet 5.5) | write_file | scratch script in the system temp folder | path is outside the working directory | gap | |
+| 2026-12-10 | claude (Sonnet 5.5) | git_read | called with no `args` | "args" must be a list of 1 to 40 strings | mistake | |
+| 2026-12-11 | claude (Sonnet 5.5) | gh_write | `issue create` with a body of about 2,400 characters | every item in "args" must be a string of at most 2000 characters | gap | #191 |
 
 ## Columns
 

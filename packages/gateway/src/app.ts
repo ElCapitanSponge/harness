@@ -1,5 +1,5 @@
 import { toOpenAIResponse, toSse } from "@harness/claude";
-import { ChatRequest, DeviceToolRequest, ModelLoad, ModelUnload, ImportParse, LibraryImport, QueuedEdit, SessionAnswer, SessionApproval, SessionCreate, SessionMode, SessionImport, SessionMessage, SessionRead, SessionRename, InstructionSave, INSTRUCTION_NAMES, flattenError, type InstructionName } from "@harness/core";
+import { ChatRequest, DeviceToolRequest, ModelLoad, ModelUnload, ImportParse, LibraryImport, QueuedEdit, SessionAnswer, SessionApproval, SessionCreate, SessionMode, SessionImport, SessionMessage, SessionRead, SessionRename, InstructionSave, INSTRUCTION_NAMES, flattenError, type GitInfo, type InstructionName } from "@harness/core";
 import { findTool, type ProjectContext } from "@harness/tools";
 import { Hono, type Context } from "hono";
 import { bearerAuth } from "./auth.js";
@@ -252,6 +252,27 @@ export const createApp = ({ registry, apiKey, relay, sessions, library, rules, g
       return c.json({ ...usage, last: { ...usage.last, promptTokens: session.compaction.tokensAfter, completionTokens: 0, estimated: true } });
     }
     return c.json(usage);
+  });
+
+  // The git repository the conversation's folder is in, asked of its device now: the branch, whether anything is uncommitted, and the
+  // other worktrees. A chat, an unreachable device or an older one answers with no repository, and a note when there is a reason.
+  app.get("/sessions/:id/git", async (c) => {
+    const session = sessions.get(c.req.param("id"));
+    if (!session) {
+      return c.json({ error: { message: "no such conversation" } }, 404);
+    }
+    const none = (note?: string) => {
+      return c.json({ repo: false, worktrees: [], ...(note ? { note } : {}) });
+    };
+    if (session.kind === "chat") {
+      return none();
+    }
+    try {
+      const result = await relay.callTool(session.device, session.root, "git_context", {}, { timeoutMs: 15_000 });
+      return result.ok ? c.json(JSON.parse(result.output) as GitInfo) : none(result.output);
+    } catch (err) {
+      return none(err instanceof Error ? err.message : String(err));
+    }
   });
 
   // Summarises the older turns now, to free context. The conversation shown stays whole; only what the model is sent shrinks.

@@ -180,6 +180,7 @@ describe("tool metadata", () => {
       web_fetch: true,
       gh_read: false,
       gh_write: true,
+      git_context: false,
       git_read: false,
       git_write: true,
       jq: false,

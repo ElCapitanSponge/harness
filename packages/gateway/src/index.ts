@@ -1,7 +1,7 @@
 import type { Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { nonEmpty } from "@harness/core";
+import { nonEmpty, type GitInfo } from "@harness/core";
 import type { ProjectContext } from "@harness/tools";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
@@ -68,6 +68,10 @@ const sessions = new Sessions({
   projectContext: async (device, root, session) => {
     const result = await relay.callTool(device, root, "project_context", {}, { session });
     return result.ok ? JSON.parse(result.output) as ProjectContext : undefined;
+  },
+  gitContext: async (device, root, session) => {
+    const result = await relay.callTool(device, root, "git_context", {}, { session });
+    return result.ok ? JSON.parse(result.output) as GitInfo : undefined;
   },
   startSkill: async (device, root, session, name, args) => {
     const result = await relay.callTool(device, root, "start_skill", { name, arguments: args }, { session });
