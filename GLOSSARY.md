@@ -64,6 +64,18 @@ How a conversation treats changes: ask before every change (default), accept fil
 **Desktop app**:
 Torii in its own window on a machine: the gateway's interface, plus this machine's agent run for it, with the system's folder and file pickers. The machine is the device, so nothing is matched or chosen. See docs/guides/desktop.md.
 
+**Instance**:
+One installation of the desktop app, with an id of its own, a local database, and a backup of that database on the gateway.
+_Avoid_: client, profile
+
+**Local database**:
+The SQLite file in an instance's data folder that holds everything it knows: its settings, the folders it has opened and its conversations. The app reads and writes it first and syncs it to the gateway.
+_Avoid_: cache
+
+**Backup**:
+The gateway's copy of one instance's local database, kept per instance and filled by syncing; instances do not share one.
+_Avoid_: replica, mirror
+
 **Gateway**:
 The single always-on service that every client talks to. It knows which devices are connected, routes each request, and serves the web page.
 _Avoid_: server, hub, proxy
@@ -131,8 +143,12 @@ An action a model can ask for during a coding session, such as reading a file, w
 _Avoid_: function, plugin
 
 **Project root**:
-The folder on a device that a coding session may touch. Nothing outside it is reachable.
+The folder on a device that a coding session may touch. Nothing outside it is reachable, except the other worktrees of the same git repository.
 _Avoid_: workspace, sandbox, working directory
+
+**Worktree**:
+Another working folder of the same git repository, with its own branch checked out. A session may use its project root's worktrees as well as the root; the device checks that each one points back at the repository.
+_Avoid_: workspace, checkout
 
 **Stage**:
 Where a request is before the first word arrives: finding a device, freeing memory, loading a model, waiting for it, then thinking and writing. Sent live to the page and the CLI, never stored.
