@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { FileChange, RelayRequest, ToolImage, TunnelMessage } from "@harness/core";
-import { findTool, truncate, type BrowserHost } from "@harness/tools";
+import { findTool, otherWorktrees, truncate, type BrowserHost } from "@harness/tools";
 import type { AuditEntry } from "./audit.js";
 
 type ToolRequest = Extract<RelayRequest, { type: "tool" }>;
@@ -102,7 +102,9 @@ export const createToolServer = (opts: { roots: Record<string, string>; allowed:
         // What a write or edit changed goes beside the result, for the person; the model only gets the result.
         let change: FileChange | undefined;
         let image: ToolImage | undefined;
-        const output = truncate(await tool.run(msg.args, { cwd, session: msg.session, skillFolders: opts.skillFolders?.(), browser: opts.browser?.(), image: (shot) => {
+        const output = truncate(await tool.run(msg.args, { cwd, session: msg.session, moreRoots: () => {
+          return otherWorktrees(cwd);
+        }, skillFolders: opts.skillFolders?.(), browser: opts.browser?.(), image: (shot) => {
           image = shot;
         }, report: (c) => {
           change = c;

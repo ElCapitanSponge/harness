@@ -18,6 +18,9 @@ export interface ToolContext {
   report?: (change: FileChange) => void;
   // The person's home folder, where their skills and CLAUDE.md are (the real one unless a test says otherwise).
   home?: string;
+  // Other folders a path may be in besides `cwd`: the worktrees of the same repository, which the device checks itself. Asked for only
+  // when a path is outside `cwd`, so a call that stays inside it never runs git.
+  moreRoots?: () => Promise<string[]>;
 }
 
 // Where a tool acts. "device" tools work on this machine's files and programs; "remote" tools reach out of it, to the web or GitHub.
@@ -77,9 +80,9 @@ export const isInside = (root: string, target: string): boolean => {
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 };
 
-// Resolve a path the model gave us and refuse anything outside the working directory,
-// including via symlinks (the nearest existing ancestor is resolved before checking).
-export const resolveInside = async (cwd: string, requested: string): Promise<string> => {
+// Resolve a path the model gave us and refuse anything outside the working directory (or, when `moreRoots` is given, the other
+// folders it names), including via symlinks (the nearest existing ancestor is resolved before checking).
+export const resolveInside = async (cwd: string, requested: string, moreRoots?: () => Promise<string[]>): Promise<string> => {
   const root = await fs.realpath(cwd);
   const abs = path.resolve(root, requested);
   let probe = abs;
@@ -88,7 +91,19 @@ export const resolveInside = async (cwd: string, requested: string): Promise<str
       const real = await fs.realpath(probe);
       const full = path.join(real, path.relative(probe, abs));
       if (!isInside(root, full)) {
-        throw new Error(`path "${requested}" is outside the working directory`);
+        let allowed = false;
+        for (const other of moreRoots ? await moreRoots() : []) {
+          const folder = await fs.realpath(other).catch(() => {
+            return undefined;
+          });
+          if (folder !== undefined && isInside(folder, full)) {
+            allowed = true;
+            break;
+          }
+        }
+        if (!allowed) {
+          throw new Error(`path "${requested}" is outside the working directory`);
+        }
       }
       return full;
     } catch (err) {

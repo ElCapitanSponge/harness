@@ -3,13 +3,14 @@ import path from "node:path";
 import { browserTools } from "./browser-tools.js";
 import { devTools } from "./dev-tools.js";
 import { fileChange } from "./diff.js";
-import { num, resolveInside, show, str, truncate, type ToolLevel, type ToolSpec } from "./helpers.js";
+import { num, resolveInside, show, str, truncate, type ToolContext, type ToolLevel, type ToolSpec } from "./helpers.js";
 import { instructionTools } from "./instructions.js";
 import { runShell } from "./shell.js";
 import { skillTools } from "./skills.js";
 import { startTask } from "./tasks.js";
 import { taskTools } from "./task-tools.js";
 import { webFetch } from "./web-fetch.js";
+import { gitContextTool } from "./worktrees.js";
 
 export { resolveInside, truncate, type ToolContext, type ToolSpec } from "./helpers.js";
 
@@ -33,6 +34,11 @@ const readText = async (file: string): Promise<string> => {
 
 const rel = (cwd: string, file: string) => {
   return path.relative(cwd, file) || ".";
+};
+
+// A path the model gave, kept inside the project folder or one of its repository's worktrees, which the device vouches for.
+const inside = (ctx: ToolContext, requested: string): Promise<string> => {
+  return resolveInside(ctx.cwd, requested, ctx.moreRoots);
 };
 
 const readFile: ToolSpec = {
@@ -59,7 +65,7 @@ const readFile: ToolSpec = {
     return `read ${show(a.path)}`;
   },
   async run(a, ctx) {
-    const lines = (await readText(await resolveInside(ctx.cwd, str(a, "path")))).split("\n");
+    const lines = (await readText(await inside(ctx, str(a, "path")))).split("\n");
     const start = Math.max(1, Math.floor(num(a, "offset") ?? 1));
     const limit = Math.max(1, Math.floor(num(a, "limit") ?? 2000));
     const end = start - 1 + limit;
@@ -88,7 +94,7 @@ const listDir: ToolSpec = {
     return `list ${show(a.path, ".")}`;
   },
   async run(a, ctx) {
-    const dir = await resolveInside(ctx.cwd, typeof a.path === "string" ? a.path : ".");
+    const dir = await inside(ctx, typeof a.path === "string" ? a.path : ".");
     const entries = await fs.readdir(dir, { withFileTypes: true });
     const names = entries.map((e) => {
       return (e.isDirectory() ? `${e.name}/` : e.name);
@@ -139,7 +145,7 @@ const grep: ToolSpec = {
     } catch (err) {
       throw new Error(`invalid regular expression: ${(err as Error).message}`, { cause: err });
     }
-    const start = await resolveInside(ctx.cwd, typeof a.path === "string" ? a.path : ".");
+    const start = await inside(ctx, typeof a.path === "string" ? a.path : ".");
     const files = (await fs.stat(start)).isDirectory() ? walk(start) : [start];
     const hits: string[] = [];
     for await (const file of files) {
@@ -182,7 +188,7 @@ const writeFile: ToolSpec = {
     return `write ${show(a.path)} (${typeof a.content === "string" ? a.content.length : 0} characters)`;
   },
   async run(a, ctx) {
-    const file = await resolveInside(ctx.cwd, str(a, "path"));
+    const file = await inside(ctx, str(a, "path"));
     const content = str(a, "content");
     // What was there before, for the side panel: nothing if the file is new, or just a note if it is not readable as text.
     const exists = await fs.stat(file).then(() => {
@@ -246,7 +252,7 @@ const editFile: ToolSpec = {
     return `edit ${show(a.path)}`;
   },
   async run(a, ctx) {
-    const file = await resolveInside(ctx.cwd, str(a, "path"));
+    const file = await inside(ctx, str(a, "path"));
     const given = a.edits;
     if (given !== undefined && a.old_string !== undefined) {
       throw new Error("give either edits or old_string and new_string, not both");
@@ -299,7 +305,7 @@ const runCommand: ToolSpec = {
   },
 };
 
-export const tools: ToolSpec[] = [readFile, listDir, grep, writeFile, editFile, runCommand, webFetch, ...devTools, ...skillTools, ...instructionTools, ...taskTools, ...browserTools];
+export const tools: ToolSpec[] = [readFile, listDir, grep, writeFile, editFile, runCommand, webFetch, ...devTools, gitContextTool, ...skillTools, ...instructionTools, ...taskTools, ...browserTools];
 
 // The names of the tools a device offers: each group is off, read-only, or able to change things.
 export const toolNamesFor = (device: ToolLevel | "off", remote: ToolLevel | "off"): string[] => {

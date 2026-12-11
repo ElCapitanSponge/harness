@@ -8,4 +8,5 @@ export { askTool, readQuestion, type Question } from "./ask.js";
 export { planTool, planToolForPlanMode, readPlan, readPlanDocument } from "./plan.js";
 export { listTasks, startTask, stopAllTasks, stopSessionTasks, stopTask, taskOutput, type TaskInfo } from "./tasks.js";
 export { NAME_RULE as SKILL_NAME_RULE, contextPrompt, discoverSkillsIn, loadSkill, parseFrontMatter, projectContext, type Instruction, type ProjectContext, type SkillSummary, type SkippedSkill } from "./skills.js";
+export { gitPrompt, otherWorktrees, readGitContext, type GitContext, type Worktree } from "./worktrees.js";
 export { commandEnv, runShell, shellAdvice, shellFor, shellName, type ShellName } from "./shell.js";
